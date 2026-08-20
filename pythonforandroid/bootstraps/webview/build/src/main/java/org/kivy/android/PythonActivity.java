@@ -37,6 +37,8 @@ import android.webkit.WebViewClient;
 import android.webkit.WebView;
 import android.webkit.CookieManager;
 import android.net.Uri;
+import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
 
 import org.renpy.android.ResourceManager;
 
@@ -55,6 +57,9 @@ public class PythonActivity extends Activity {
 
     protected static ViewGroup mLayout;
     protected static WebView mWebView;
+
+    private ValueCallback<Uri[]> mFilePathCallback;
+    private static final int FILECHOOSER_RESULTCODE = 1000;
 
     protected static Thread mPythonThread;
 
@@ -180,6 +185,23 @@ public class PythonActivity extends Activity {
                     @Override
                     public void onPageFinished(WebView view, String url) {
                         CookieManager.getInstance().flush();
+                    }
+                });
+            mWebView.setWebChromeClient(new WebChromeClient() {
+                    @Override
+                    public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, WebChromeClient.FileChooserParams fileChooserParams) {
+                        if (mFilePathCallback != null) {
+                            mFilePathCallback.onReceiveValue(null);
+                        }
+                        mFilePathCallback = filePathCallback;
+                        Intent intent = fileChooserParams.createIntent();
+                        try {
+                            startActivityForResult(Intent.createChooser(intent, "选择图片"), FILECHOOSER_RESULTCODE);
+                        } catch (Exception e) {
+                            mFilePathCallback = null;
+                            return false;
+                        }
+                        return true;
                     }
                 });
             mLayout = new AbsoluteLayout(PythonActivity.mActivity);
@@ -423,6 +445,17 @@ public class PythonActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent intent) {
+        if (requestCode == FILECHOOSER_RESULTCODE) {
+            if (mFilePathCallback == null)
+                return;
+            Uri[] results = null;
+            if (resultCode == Activity.RESULT_OK && intent != null) {
+                results = WebChromeClient.FileChooserParams.parseResult(resultCode, intent);
+            }
+            mFilePathCallback.onReceiveValue(results);
+            mFilePathCallback = null;
+            return;
+        }
         if ( this.activityResultListeners == null )
             return;
         this.onResume();
